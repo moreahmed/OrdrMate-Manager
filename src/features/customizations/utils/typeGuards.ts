@@ -1,3 +1,4 @@
+import { CustomizationCategoryResponse } from '../dtos/CustomizationCategoryResponse';
 import { 
   // CustomizationMetadata, 
   // SingleSelectMetadata, 
@@ -5,7 +6,6 @@ import {
   // TextMetadata, 
   // NumberMetadata, 
   // BooleanMetadata, 
-  CustomizationCategoryResponse
 } from '../services/customizationCloudService';
 
 // Type guard functions for runtime type checking

@@ -9,6 +9,7 @@ import ItemCustomizationModal from './components/ItemCustomizationModal';
 import { ItemDto } from './dtos/ItemDto';
 import { CustomizationCategoryResponse } from '../customizations/dtos/CustomizationCategoryResponse';
 import customizationService from '../customizations/services/customizationService';
+import OnlineEvent from '../offline-support/OnlineEvent';
 
 interface MenuItemWithPresignedUrl extends ItemDto {
   presignedUrl: string;
@@ -22,7 +23,6 @@ export default function BranchMenuPage() {
   const [error, setError] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
-  // Manual order cart context
   const { items: cartItems, addItem, removeItem, changeItemQuantity, placeOrder, clearCart, tableNumber, setTableNumber } = useVirtualCart();
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
@@ -54,9 +54,6 @@ export default function BranchMenuPage() {
       try {
         const items = await itemService.getAllItems(restaurantId!);
 
-        console.log(`Fetched ${items.length} items`);
-
-        // Get presigned URLs and customizations for all items
         const itemsWithUrls = await Promise.all(
           items.map(async (item: ItemDto) => {
             const [presignedUrl, customizations] = await Promise.all([
@@ -74,15 +71,22 @@ export default function BranchMenuPage() {
         );
         
         setItems(itemsWithUrls);
+        setError('');
       } catch (err) {
-        setError('Failed to load menu items');
+        setError('Failed to load menu items' + err);
         console.error('Error fetching menu items:', err);
       } finally {
         setLoading(false);
       }
     };
 
+    OnlineEvent.getInstance().subscribe((_: boolean) => {
+      console.log("Online state", OnlineEvent.getInstance().isOnline);
+      fetchItems();
+    });
+
     fetchItems();
+
   }, [restaurantId, token]);
 
   async function toggleAvailability(itemId: string) {

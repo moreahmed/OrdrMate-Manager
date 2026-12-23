@@ -1,32 +1,66 @@
+import api from "../../utils/api";
+
 export default class OnlineEvent {
 
-    private static instance: OnlineEvent = new OnlineEvent();
-    
+    private static instance = new OnlineEvent();
+
     public isOnline = navigator.onLine;
 
-    private subscribers: CallableFunction[] = [];
+    public ready: Promise<void>;
+    private resolveReady!: () => void;
+
+    private onlineSubscribers: CallableFunction[] = [];
+
+    private constructor() {
+        this.ready = new Promise<void>((resolve) => {
+            this.resolveReady = resolve;
+        });
+
+        this.serverHealthCheck();
+
+        window.addEventListener("online", () => this.updateOnlineStatus(true));
+        window.addEventListener("offline", () => this.updateOnlineStatus(false));
+    }
+
+
+    static getInstance() {
+        return OnlineEvent.instance;
+    }
+
 
     subscribe(callback: CallableFunction) {
-        this.subscribers.push(callback);
+        this.onlineSubscribers.push(callback);
     }
 
     private notifySubscribers() {
-        this.subscribers.forEach((callback) => callback(this.isOnline));
+        this.onlineSubscribers.forEach(cb => cb(this.isOnline));
     }
+
 
     private updateOnlineStatus(online: boolean) {
         if (this.isOnline === online) return;
-        this.isOnline = online;
-        this.notifySubscribers();
+
+        if (online) {
+            this.serverHealthCheck();
+        } else {
+            this.isOnline = false;
+            this.notifySubscribers();
+        }
     }
 
-    private constructor() {
-        window.addEventListener('online', () => this.updateOnlineStatus(true));
-        window.addEventListener('offline', () => this.updateOnlineStatus(false));
-    }
 
-    static getInstance() {
-        return this.instance;
+    private serverHealthCheck() {
+        api.get("/health")
+            .then(() => {
+                this.isOnline = true;
+                this.notifySubscribers();
+            })
+            .catch(() => {
+                this.isOnline = false;
+                this.notifySubscribers();
+            })
+            .finally(() => {
+                this.resolveReady();
+            });
     }
-
 }

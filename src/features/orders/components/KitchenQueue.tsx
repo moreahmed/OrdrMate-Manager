@@ -3,7 +3,6 @@ import { KitchenItem } from './KitchenItem';
 import styles from './KitchenQueue.module.css';
 import useAuth from '../../auth/useAuth.hook';
 import { useState, useEffect } from 'react';
-import { orderService } from '../services/orderService';
 import OrderResponse from '../dtos/OrderResponse';
 
 interface KitchenQueueProps {
@@ -12,7 +11,9 @@ interface KitchenQueueProps {
   onItemMarkedAsDone?: (dequedItemId: string) => void;
 }
 
-export function KitchenQueue({ queue, kitchenUnitId, onItemMarkedAsDone }: KitchenQueueProps) {
+export function KitchenQueue({ queue, kitchenUnitId, 
+  // onItemMarkedAsDone 
+}: KitchenQueueProps) {
   const { branchId, token } = useAuth();
   const [isAnimating, setIsAnimating] = useState(false);
   const [localItems, setLocalItems] = useState<OrderResponse['orderItems']>([]);
@@ -39,20 +40,20 @@ export function KitchenQueue({ queue, kitchenUnitId, onItemMarkedAsDone }: Kitch
 
     setIsAnimating(true);
     try {
-      const response = await orderService.checkItemAsPrepared(
-        branchId,
-        queue.KitchenName,
-        currentItem.item.kitchenId,
-        token
-      );
+      // const response = await orderService.checkItemAsPrepared(
+      //   branchId,
+      //   queue.KitchenName,
+      //   currentItem.item.kitchenId,
+      //   token
+      // );
       
       // Wait for the response before updating the queue
-      if (response.dequedItemId === currentItem.itemId) {
-        // Remove the current item from the queue
-        setLocalItems(prev => prev.filter(item => item.itemId !== currentItem.itemId));
-        // Notify parent component
-        onItemMarkedAsDone?.(response.dequedItemId);
-      }
+      // if (response.dequedItemId === currentItem.itemId) {
+      //   // Remove the current item from the queue
+      //   setLocalItems(prev => prev.filter(item => item.itemId !== currentItem.itemId));
+      //   // Notify parent component
+      //   onItemMarkedAsDone?.(response.dequedItemId);
+      // }
       
       // Reset animation state after a short delay
       setTimeout(() => {

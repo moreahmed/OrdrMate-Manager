@@ -4,14 +4,33 @@ import { Icon } from '@iconify/react';
 import styles from './DashboardLayout.module.css';
 import logo from '@/assets/OrdrMate.png';
 import { RestaurantHeader } from './components/RestaurantHeader';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { websocketService } from './services/websocketService';
 import { AttendanceTokenProvider } from '../branch/contexts/attemdanceToken.context';
 import { VirtualCartProvider } from '../manual-order/VirtualCart';
+import OnlineEvent from '../offline-support/OnlineEvent';
 
 export function BranchManagerLayout() {
+
+  const [loading, setLoading] = useState(true);
+
   const { logout, branchId, token } = useAuth();
   const location = useLocation();
+  const [isOnline, setIsOnline] = useState(false);
+
+  useEffect(() => {
+    const online = OnlineEvent.getInstance();
+
+    online.ready.then(() => {
+      setLoading(false);
+      console.log("Initial online status:", online.isOnline);
+    });
+
+    online.subscribe((onlineStatus: boolean) => {
+      setIsOnline(onlineStatus);
+    });
+
+  }, []);
 
   useEffect(() => {
     if (branchId && token) {
@@ -34,7 +53,13 @@ export function BranchManagerLayout() {
     { path: '/analytics', label: 'Analytics', icon: 'mdi:chart-bar' },
   ];
 
-  return (
+  if (loading) {
+    return (
+      <div className='w-screen h-screen bg-accent flex items-center justify-center'>Loading...</div>
+    );
+  } else {
+    return (
+
     <AttendanceTokenProvider>
 
       <div className={styles.dashboardContainer}>
@@ -63,6 +88,19 @@ export function BranchManagerLayout() {
             <Icon icon="solar:logout-3-bold-duotone" className={styles.icon} />
             Logout
           </button>
+
+          {/* Offline Status */}
+          <div className='text-white '>
+            {!isOnline ? (
+              <div className="bg-[#e53e3e] w-full flex items-center justify-center p-2 rounded-2xl">
+                <Icon icon="mdi:wifi-off" className={styles.offlineIcon} />
+              </div>
+            )
+              : <div className='bg-[#48bb78] w-full flex items-center justify-center p-2 rounded-2xl'>
+                <Icon icon="mdi:wifi" className={styles.onlineIcon} />
+              </div>
+          }
+          </div>
         </nav>
 
         <VirtualCartProvider>
@@ -79,6 +117,6 @@ export function BranchManagerLayout() {
       </div>
       
     </AttendanceTokenProvider>
-
-  );
+    )
+  }
 } 
