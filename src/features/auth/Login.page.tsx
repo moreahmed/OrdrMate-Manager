@@ -34,21 +34,8 @@ export default function LoginPage() {
       
       // Use auth context to store credentials
       login(response.token, response.role, response.restaurantId || '', response.branchId);
-
-      // Redirect based on role
-      switch (response.role) {
-        case 'TopManager':
-          navigate('/');
-          break;
-        case 'BranchManager':
-          navigate('/branch');
-          break;
-        case 'Admin':
-          navigate('/admin');
-          break;
-        default:
-          navigate('/error');
-      }
+      navigate('/');
+      
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {

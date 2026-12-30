@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "tauri": "tauri",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -19,16 +20,20 @@
     "@tailwindcss/vite": "^4.1.4",
     "@types/qrcode": "^1.5.5",
     "axios": "^1.8.4",
+    "dexie": "^4.2.1",
     "framer-motion": "^12.16.0",
     "qrcode": "^1.5.4",
     "qz-tray": "^2.2.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.5.2",
-    "tailwindcss": "^4.1.4"
+    "tailwindcss": "^4.1.4",
+    "uuid": "^13.0.0",
+    "uuid4": "^2.0.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@tauri-apps/cli": "^2.9.1",
     "@types/node": "^22.15.29",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
@@ -39,6 +44,7 @@
     "globals": "^16.0.0",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.26.1",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vite-plugin-pwa": "^1.1.0"
   }
 }

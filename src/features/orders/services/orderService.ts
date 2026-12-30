@@ -1,107 +1,49 @@
 import api from '../../../utils/api';
+import QueueInvoker from '../../../utils/QueueInvoker';
 import PlaceOrderRequestDto from '../../manual-order/PlaceOrderRequest.dto';
+import OnlineEvent from '../../offline-support/OnlineEvent';
+import TableReservation from '../../tables/models/TableReservation';
+import { tableLocalRepo } from '../../tables/services/tableLocalRepo';
+import OrderResponse from '../dtos/OrderResponse';
+import OrderMapper from '../mappers/orderMapper';
 import Order from '../models/Order';
+import OrderItem from '../models/OrderItem';
 import { OrderStatus } from '../types';
-
-export interface CheckPreparedResponse {
-  dequedItemId: string;
-  nextItemId: string;
-}
+import { orderCloudService } from './orderCloudService';
+import { orderLocalRepo } from './orderLocalRepo';
 
 class OrderService {
-  async getItemQueues(branchId: string): Promise<Record<string, Order[]>> {
-    const response = await api.get(`/Order/item_queues/${branchId}`);
-    const items: any[] = response.data;
-    
-    // Group items by kitchen name
-    const queues: Record<string, Order[]> = {};
-    
-    items.forEach(item => {
-      if (!item.kitchenName) return;
 
-      // Ensure KitchenUnitId is set
-      if (!item.kitchenUnitId) {
-        item.kitchenUnitId = '0';
-      }
-
-      if (!queues[item.kitchenName]) {
-        queues[item.kitchenName] = [];
-      }
-
-      // const existingOrder = queues[item.kitchenName].find(order => order.OrderId === item.orderId);
-      // if (existingOrder) {
-      //   existingOrder.Items.push({
-      //     OrderId: item.orderId,
-      //     OrderDate: item.orderDate,
-      //     ItemName: item.itemName,
-      //     KitchenName: item.kitchenName,
-      //     ItemId: item.itemId,
-      //     KitchenUnitId: item.kitchenUnitId.toString(),
-      //     Price: item.price,
-      //     Quantity: item.quantity,
-      //     ImageUrl: item.imageUrl
-      //   });
-      // } else {
-      //   queues[item.kitchenName].push({
-      //     OrderId: item.orderId,
-      //     Items: [{
-      //       OrderId: item.orderId,
-      //       OrderDate: item.orderDate,
-      //       ItemName: item.itemName,
-      //       KitchenName: item.kitchenName,
-      //       ItemId: item.itemId,
-      //       KitchenUnitId: item.kitchenUnitId.toString(),
-      //       Price: item.price,
-      //       Quantity: item.quantity,
-      //       ImageUrl: item.imageUrl
-      //     }],
-      //     Status: OrderStatus[OrderStatus.Pending]
-      //   });
-      // }
-    });
-
-    return queues;
-  }
-
-  async getUnpaidOrders(branchId: string): Promise<Order[]> {
-    const response = await api.get(`/Order/unpaid/${branchId}`);
-    return response.data;
+  async getUnpaidOrders(branchId: string): Promise<OrderResponse[]> {
+    return await orderCloudService.getUnpaidOrders(branchId);
   }
 
   async markAsPaid(orderId: string): Promise<void> {
-    await api.put(`/Order/mark_paid/${orderId}`, {}, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
-      }
-    });
+    await orderCloudService.markAsPaid(orderId);
   }
 
   async updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
-    await api.put(`/Order/${orderId}/status`, { status: OrderStatus[status] });
+    await orderCloudService.updateOrderStatus(orderId, status);
   }
 
   async markItemAsPrepared(branchId: string, kitchenName: string, kitchenUnitId: string): Promise<void> {
-    await api.post(`/Order/check-prepared/${branchId}/${kitchenName}/${kitchenUnitId}`);
+    await orderCloudService.markItemAsPrepared(branchId, kitchenName, kitchenUnitId);
   }
 
-  async checkItemAsPrepared(
-    branchId: string,
-    kitchenName: string,
-    kitchenUnitId: string,
-    token: string
-  ): Promise<CheckPreparedResponse> {
-    const response = await api.post(`/Order/check-prepared/${branchId}/${kitchenName}/${kitchenUnitId}`, {
-      headers: {
-        'Authorization': `Bearer ${token}`
+  async getAllOrders(branchId: string): Promise<OrderResponse[]> {
+    try {
+      if (OnlineEvent.getInstance().isOnline) {
+        const orders = await orderCloudService.getAllOrders(branchId);
+        await orderLocalRepo.syncOrders(orders.map(o => OrderMapper.fromResponseToModel(o)));
+        return orders;
+      } else {
+        const localOrders = await orderLocalRepo.getAllOrders();
+        return await Promise.all(localOrders.map((o) => OrderMapper.fromModelToResponse(o)));
       }
-    });
-    return response.data;
-  }
-
-  async getAllOrders(branchId: string): Promise<Order[]> {
-    const response = await api.get(`/Order/list/${branchId}`);
-    return response.data;
+    }
+    catch(err){
+      throw err;
+    }
   }
 
   async getTakeawayOrders(branchId: string): Promise<any[]> {
@@ -114,7 +56,49 @@ class OrderService {
   }
 
   async placeOrder(request: PlaceOrderRequestDto): Promise<void> {
-    await api.post('/Order/create-order', request);
+    try {
+      const totalAmount = request.items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+      const order = new Order({
+        customerId: "LOCAL",
+        branchId: request.branchId,
+        orderType: request.orderType,
+        totalAmount: totalAmount
+      });
+
+      // Create order items
+      request.items.forEach(async item => {
+        const orderItem = new OrderItem({
+          orderId: order.id,
+          itemId: item.itemId,
+          quantity: item.quantity
+        });
+        await orderLocalRepo.addOrderItem(orderItem);
+      });
+
+      // Create table reservation if applicable
+      if (request.tableNumber) {
+        const tableReservation = new TableReservation({
+          branchId: request.branchId,
+          customerId: "LOCAL",
+          tableNumber: request.tableNumber,
+        });
+        await tableLocalRepo.addTableReservation(tableReservation);
+      }
+
+      await orderLocalRepo.addOrder(order);
+
+      QueueInvoker.getInstance().enqueue(async () => {
+        await orderCloudService.pushOrder({
+          order: order,
+          items: request.items,
+          tableNumber: request.tableNumber
+        });
+      });
+    }
+    catch (err) {
+      throw err;
+    }
   }
 
   async setOrderAsReady(orderId: string): Promise<void> {
