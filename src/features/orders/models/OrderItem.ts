@@ -1,11 +1,11 @@
-import { MenuItem } from "../../items/services/itemService";
-
-export default interface OrderItem {
-    itemId: string;
+export default class OrderItem {
     orderId: string;
-    item: MenuItem;
+    itemId: string;
     quantity: number;
-    customizations?: {
-        [key: string]: string;
+
+    constructor(data: {orderId: string, itemId: string, quantity: number}) {
+        this.orderId = data.orderId;
+        this.itemId = data.itemId;
+        this.quantity = data.quantity;
     }
 }

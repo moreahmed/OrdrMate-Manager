@@ -3,14 +3,17 @@ import useAuth from '../auth/useAuth.hook';
 import styles from './Menu.module.css';
 import useVirtualCart from '../manual-order/useVirtualCart';
 import CartItem from '../manual-order/CartItem';
-import { itemService, MenuItem } from './services/itemService';
+import { itemService } from './services/itemService';
 import { uploadService } from './services/uploadService';
-import { customizationService, CustomizationCategory } from '../customizations/services/customizationService';
 import ItemCustomizationModal from './components/ItemCustomizationModal';
+import { ItemDto } from './dtos/ItemDto';
+import { CustomizationCategoryResponse } from '../customizations/dtos/CustomizationCategoryResponse';
+import customizationService from '../customizations/services/customizationService';
+import OnlineEvent from '../offline-support/OnlineEvent';
 
-interface MenuItemWithPresignedUrl extends MenuItem {
+interface MenuItemWithPresignedUrl extends ItemDto {
   presignedUrl: string;
-  customizations?: CustomizationCategory[];
+  customizations?: CustomizationCategoryResponse[];
 }
 
 export default function BranchMenuPage() {
@@ -20,7 +23,6 @@ export default function BranchMenuPage() {
   const [error, setError] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
-  // Manual order cart context
   const { items: cartItems, addItem, removeItem, changeItemQuantity, placeOrder, clearCart, tableNumber, setTableNumber } = useVirtualCart();
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
@@ -50,21 +52,10 @@ export default function BranchMenuPage() {
       if (!branchId || !token) return;
 
       try {
-        const items = await itemService.getRestaurantItems(restaurantId!);
-        const availableItems = await itemService.getBranchAvailableItems(branchId);
+        const items = await itemService.getAllItems(restaurantId!);
 
-        items.forEach((item: any) => {
-          const availableItem = availableItems.find((i) => i.id === item.id);
-          if (availableItem) {
-            item.isAvailable = availableItem.isAvailable;
-          } else {
-            item.isAvailable = false;
-          }
-        });
-
-        // Get presigned URLs and customizations for all items
         const itemsWithUrls = await Promise.all(
-          items.map(async (item: MenuItem) => {
+          items.map(async (item: ItemDto) => {
             const [presignedUrl, customizations] = await Promise.all([
               uploadService.getViewPresignedUrl(item.imageUrl),
               customizationService.getItemCustomizations(item.id).then((customizations) => {
@@ -80,21 +71,28 @@ export default function BranchMenuPage() {
         );
         
         setItems(itemsWithUrls);
+        setError('');
       } catch (err) {
-        setError('Failed to load menu items');
+        setError('Failed to load menu items' + err);
         console.error('Error fetching menu items:', err);
       } finally {
         setLoading(false);
       }
     };
 
+    OnlineEvent.getInstance().subscribe((_: boolean) => {
+      console.log("Online state", OnlineEvent.getInstance().isOnline);
+      fetchItems();
+    });
+
     fetchItems();
+
   }, [restaurantId, token]);
 
   async function toggleAvailability(itemId: string) {
     if (!branchId) return;
     try {
-      await itemService.toggleItemAvailability(itemId, branchId);
+      // await itemService.toggleItemAvailability(itemId, branchId);
       setItems(prevItems => prevItems.map(item => 
         item.id === itemId ? { ...item, isAvailable: !item.isAvailable } : item
       ));

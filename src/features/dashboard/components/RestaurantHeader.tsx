@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import useAuth from '../../auth/useAuth.hook';
 import styles from './RestaurantHeader.module.css';
 import { restaurantService, Restaurant } from '../services/restaurantService';
+import OnlineEvent from '../../offline-support/OnlineEvent';
 
 export function RestaurantHeader() {
   const { restaurantId, token } = useAuth();
@@ -21,7 +22,10 @@ export function RestaurantHeader() {
       }
     };
 
-    fetchRestaurant();
+    OnlineEvent.getInstance().subscribe((_: boolean) => {
+      fetchRestaurant();
+    });
+
   }, [restaurantId, token]);
 
   if (error) {
